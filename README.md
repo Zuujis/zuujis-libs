@@ -4,7 +4,7 @@ Shared Rust crates for Zuujis apps: the libraries our sites and desktop apps hav
 
 | Crate | What it is | State |
 |---|---|---|
-| `zuujis-sound` | Synthesized and recorded instruments | Moving in from Zuujis Music |
+| `zuujis-sound` | Synthesized and recorded instruments | 37 instruments and 3 drum kits |
 | `zuujis-score` | Sheet music: read, draw, play and write scores | Planned |
 | `zuujis-api` | The Zuujis API: shared types and a client for apps | Planned |
 | `zuujis-media` | Audio tags and an equalizer model | Planned |
@@ -15,10 +15,16 @@ Shared Rust crates for Zuujis apps: the libraries our sites and desktop apps hav
 There is no crates.io release yet. Depend on a release tag:
 
 ```toml
-zuujis-sound = { git = "https://gitea.zuujis.com/zuujis-open/zuujis-libs", tag = "v0.1.0" }
+zuujis-sound = { git = "https://gitea.zuujis.com/zuujis-open/zuujis-libs", tag = "v0.2.0" }
 ```
 
 All crates share one version and move together. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
+## Recordings
+
+The recorded instruments use CC0 sample sets (CC0 keeps its own license). The `.ogg` files are not in git:
+`python3 -I scripts/sounds.py` (needs ffmpeg, oggenc and numpy) writes them to `sounds/`. Tests that need them are
+skipped when the folder is missing; `ZUUJIS_SOUNDS` names another folder.
 
 ## Rules
 

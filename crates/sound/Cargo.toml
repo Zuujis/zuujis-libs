@@ -10,3 +10,12 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[features]
+default = ["recorded"]
+# The recorded CC0 instruments (decodes Ogg Vorbis). Without it only the synthesizer is built.
+recorded = ["dep:lewton"]
+
+[dependencies]
+lewton = { version = "=0.10.2", optional = true }
+serde = { version = "1", features = ["derive"] }
