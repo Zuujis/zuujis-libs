@@ -1,0 +1,57 @@
+# cargo-deny policy. `cargo deny check` and `cargo audit` must both pass for every change.
+# Every exception below says why it is there.
+
+[graph]
+# Where the crates run: Zuujis sites and apps on Linux, macOS and Windows, and in the browser.
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+    "aarch64-pc-windows-msvc",
+    "wasm32-unknown-unknown",
+]
+
+[advisories]
+# Vulnerable, unmaintained, unsound and yanked crates all fail the check.
+version = 2
+yanked = "deny"
+unmaintained = "all"
+unsound = "all"
+ignore = []
+
+[licenses]
+version = 2
+# Permissive licenses only, so every crate here stays usable under MIT.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "BSD-2-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib",
+    "CC0-1.0",
+    "0BSD",
+    "BSL-1.0",
+]
+confidence-threshold = 0.9
+
+[licenses.private]
+ignore = true
+
+[bans]
+# Two versions of one crate is a warning; a `*` version requirement is an error.
+multiple-versions = "warn"
+wildcards = "deny"
+# Path dependencies between this workspace's own crates.
+allow-wildcard-paths = true
+highlight = "all"
+
+[sources]
+# crates.io only: no git or other registries.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

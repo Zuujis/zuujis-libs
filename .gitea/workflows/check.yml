@@ -1,0 +1,55 @@
+# Tests, clippy with warnings as errors, a WebAssembly build, cargo deny and cargo audit, against the committed
+# Cargo.lock. Plain shell steps only: the runners have no Node, so no `uses:` actions.
+name: check
+
+on:
+  push:
+    paths-ignore: ["**.md"]
+  pull_request:
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+concurrency:
+  group: check-${{ gitea.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: x86_64-host
+    timeout-minutes: 30
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - name: Checkout
+        run: |
+          set -euo pipefail
+          git init -q .
+          git fetch -q --depth 1 "${GITHUB_SERVER_URL%/}/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+          git log -1 --format='%h %s'
+
+      - name: Fetch dependencies
+        run: cargo fetch --locked
+
+      - name: Tests
+        run: cargo test --locked --offline --workspace
+
+      - name: Clippy
+        run: cargo clippy --locked --offline --workspace --all-targets -- -D warnings
+
+      - name: WebAssembly
+        run: cargo check --locked --offline --workspace --target wasm32-unknown-unknown
+
+      - name: Docs
+        env:
+          RUSTDOCFLAGS: "-D warnings"
+        run: cargo doc --locked --offline --workspace --no-deps
+
+      - name: cargo deny
+        run: cargo deny --locked check
+
+      - name: cargo audit
+        run: cargo audit
