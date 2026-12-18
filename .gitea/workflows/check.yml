@@ -23,11 +23,18 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
     steps:
+      # The job token is only needed while the repo is private; it is set for this step alone.
       - name: Checkout
+        env:
+          TOKEN: ${{ gitea.token }}
         run: |
           set -euo pipefail
+          url=${GITHUB_SERVER_URL%/}
+          export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.$url/.extraHeader"
+          export GIT_CONFIG_VALUE_0="Authorization: Basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
           git init -q .
-          git fetch -q --depth 1 "${GITHUB_SERVER_URL%/}/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git fetch -q --depth 1 "$url/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
           git checkout -q --detach FETCH_HEAD
           git log -1 --format='%h %s'
 
