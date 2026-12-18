@@ -1,0 +1,78 @@
+[package]
+name = "zuujis-files"
+description = "One way to reach files for Zuujis apps: a folder on the device, S3-compatible storage, the browser."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["local", "s3", "http", "opfs"]
+# A folder on the device (native only).
+local = ["dep:cap-std"]
+# S3-compatible storage (AWS, R2, B2, MinIO): request signing, short-lived links and the file backend.
+s3 = ["dep:rusty-s3", "dep:url", "dep:jiff", "dep:serde"]
+# Sending the signed requests: ureq with rustls on the device, the browser's fetch on the web.
+http = ["s3", "dep:ureq", "dep:web-sys", "dep:js-sys", "dep:wasm-bindgen", "dep:wasm-bindgen-futures"]
+# The browser's private storage (WebAssembly only).
+opfs = ["dep:web-sys", "dep:js-sys", "dep:wasm-bindgen", "dep:wasm-bindgen-futures"]
+
+[dependencies]
+percent-encoding = "2"
+url = { version = "2", optional = true }
+
+[dependencies.jiff]
+version = "0.2"
+default-features = false
+features = ["std"]
+optional = true
+
+[dependencies.rusty-s3]
+version = "0.10.2"
+optional = true
+
+[dependencies.serde]
+version = "1"
+features = ["derive"]
+optional = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+cap-std = { version = "4", optional = true }
+ureq = { version = "3", default-features = false, features = ["rustls"], optional = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = { version = "0.3", optional = true }
+rusty-s3 = { version = "0.10.2", features = ["wasm_bindgen"], optional = true }
+wasm-bindgen = { version = "0.2", optional = true }
+wasm-bindgen-futures = { version = "0.4", optional = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies.web-sys]
+version = "0.3"
+optional = true
+features = [
+    "Blob",
+    "DomException",
+    "File",
+    "FileSystemDirectoryHandle",
+    "FileSystemFileHandle",
+    "FileSystemGetDirectoryOptions",
+    "FileSystemGetFileOptions",
+    "FileSystemWritableFileStream",
+    "Headers",
+    "Request",
+    "RequestCache",
+    "RequestCredentials",
+    "RequestInit",
+    "RequestRedirect",
+    "Response",
+    "StorageManager",
+    "WritableStream",
+]
+
+[dev-dependencies]
+tempfile = "3"

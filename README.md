@@ -6,6 +6,7 @@ Shared Rust crates for Zuujis apps: the libraries our sites and desktop apps hav
 |---|---|---|
 | `zuujis-sound` | Synthesized and recorded instruments | 37 instruments and 3 drum kits |
 | `zuujis-score` | Sheet music: read, draw, play and write scores | MusicXML, `.mxl` and MIDI; on `main`, not yet tagged |
+| `zuujis-files` | One way to reach files: a folder on the device, S3-compatible storage, browser storage | On `main`, not yet tagged |
 | `zuujis-api` | The Zuujis API: shared types and a client for apps | Planned |
 | `zuujis-media` | Audio tags and an equalizer model | Planned |
 | `zuujis-look` | The Zuujis look for egui and the web | Planned |

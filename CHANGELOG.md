@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `zuujis-files`: list, read, write, rename and delete files the same way in a folder on the device (`local`),
+  S3-compatible storage (`s3`, with request signing and short-lived links) and the browser's private storage
+  (`opfs`). Each is limited to the folder it was opened on. No keys are built in.
 - `zuujis-score`: the score code from Zuujis Music. Reads MusicXML, `.mxl` and MIDI with hostile-input limits,
   checks and plans playback, writes MusicXML and MIDI, and engraves SVG (the `draw` feature, on by default).
 
