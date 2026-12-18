@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `zuujis-score`: the score code from Zuujis Music. Reads MusicXML, `.mxl` and MIDI with hostile-input limits,
+  checks and plans playback, writes MusicXML and MIDI, and engraves SVG (the `draw` feature, on by default).
+
 ## 0.2.0
 
 - `zuujis-sound`: the instruments from Zuujis Music. 37 synthesized instruments and 3 drum kits (`synth`), and with

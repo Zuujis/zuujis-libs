@@ -5,7 +5,7 @@ Shared Rust crates for Zuujis apps: the libraries our sites and desktop apps hav
 | Crate | What it is | State |
 |---|---|---|
 | `zuujis-sound` | Synthesized and recorded instruments | 37 instruments and 3 drum kits |
-| `zuujis-score` | Sheet music: read, draw, play and write scores | Planned |
+| `zuujis-score` | Sheet music: read, draw, play and write scores | MusicXML, `.mxl` and MIDI; on `main`, not yet tagged |
 | `zuujis-api` | The Zuujis API: shared types and a client for apps | Planned |
 | `zuujis-media` | Audio tags and an equalizer model | Planned |
 | `zuujis-look` | The Zuujis look for egui and the web | Planned |
@@ -17,6 +17,8 @@ There is no crates.io release yet. Depend on a release tag:
 ```toml
 zuujis-sound = { git = "https://gitea.zuujis.com/zuujis-open/zuujis-libs", tag = "v0.2.0" }
 ```
+
+Work newer than the last tag is used by commit (`rev = "…"` in place of `tag`).
 
 All crates share one version and move together. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 

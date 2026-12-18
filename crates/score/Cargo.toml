@@ -1,0 +1,26 @@
+[package]
+name = "zuujis-score"
+description = "Sheet music for Zuujis apps: MusicXML and MIDI, playback planning and engraving."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["draw"]
+# Engraving as SVG, through acorde.
+draw = ["dep:acorde-core", "dep:acorde-render-svg"]
+
+[dependencies]
+acorde-core = { version = "=3.3.0", optional = true }
+acorde-render-svg = { version = "=3.3.0", optional = true }
+miniz_oxide = "=0.9.1"
+roxmltree = "=0.21.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+zuujis-sound = { path = "../sound", version = "0.2.0" }

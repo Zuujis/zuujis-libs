@@ -1,0 +1,14 @@
+<score-timewise>
+<part-list><score-part id="P"><part-name>Clarinet</part-name></score-part></part-list>
+<measure number="1"><part id="P"><attributes><divisions>1</divisions><transpose><chromatic>-2</chromatic></transpose></attributes>
+<barline location="left"><repeat direction="forward"/></barline>
+<note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration></note></part></measure>
+<measure number="2"><part id="P"><barline location="left"><ending number="1" type="start"/></barline>
+<barline location="right"><ending number="1" type="stop"/><repeat direction="backward"/></barline></part></measure>
+<measure number="3"><part id="P"><barline location="left"><ending number="2" type="start"/></barline>
+<barline location="right"><ending number="2" type="stop"/></barline></part></measure>
+<measure number="4"><part id="P"><sound segno="s"/></part></measure>
+<measure number="5"><part id="P"><sound tocoda="c"/></part></measure>
+<measure number="6"><part id="P"><sound dalsegno="s"/></part></measure>
+<measure number="7"><part id="P"><sound coda="c"/></part></measure>
+</score-timewise>
