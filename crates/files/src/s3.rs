@@ -3,8 +3,15 @@
 //! [`Signer`] turns a step into a [`SignedRequest`]: a short-lived link that anyone holding it can use, so treat
 //! it like a password until it runs out. [`S3`] carries those requests out through a [`Transport`] and offers
 //! them as [`Files`]. A page in a browser also needs the bucket's CORS rules to allow it.
+//!
+//! For multipart uploads, keep a [`MultipartPlan`] on the server, give the app the signed part PUT requests,
+//! and call [`Signer::finish_multipart`] after the app has sent its parts.
 
-use std::{fmt, time::Duration};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+    time::Duration,
+};
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 use rusty_s3::{Bucket, Credentials, S3Action, UrlStyle, actions::ListObjectsV2};
@@ -12,6 +19,12 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 use crate::{Entry, Error, Files, MAX_ENTRIES, Result, path, sorted};
+
+mod multipart;
+pub use multipart::{
+    MAX_OBJECT_SIZE, MAX_PART_SIZE, MAX_PARTS, MIN_PART_NUMBER, MIN_PART_SIZE, MultipartPlan, Part, PartsPage,
+    parse_copy_part, parse_multipart_complete, parse_parts, parse_upload_id, pick_part_size,
+};
 
 /// The longest a signed link may last (the limit of the signature itself).
 pub const MAX_LINK: Duration = Duration::from_secs(7 * 24 * 3600);
@@ -87,10 +100,51 @@ pub fn key_part(part: &str) -> Result<()> {
     if fine { Ok(()) } else { Err(Error::Settings("the access key is not valid")) }
 }
 
+/// What a write expects to find. The expectation and the size are signed into the link, so the storage itself
+/// refuses a different size (403), and refuses with 412 when what is there is not what was expected (see
+/// [`Expect::refusal`]). Only use this with storage that honors conditional writes: one that ignores them
+/// replaces the file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Expect<'a> {
+    /// No file under this name.
+    New,
+    /// The file with this entity tag, quotes included.
+    Version(&'a str),
+}
+
+impl Expect<'_> {
+    /// What a 412 answer to a write with this expectation means.
+    pub fn refusal(self) -> Error {
+        match self {
+            Self::New => Error::Exists,
+            Self::Version(_) => Error::Changed,
+        }
+    }
+
+    /// The header that states this expectation.
+    fn header(self) -> Result<(&'static str, String)> {
+        match self {
+            Self::New => Ok(("if-none-match", "*".to_owned())),
+            Self::Version(etag) if etag.len() <= 256 && !etag.is_empty() && etag.bytes().all(|b| b.is_ascii_graphic()) => {
+                Ok(("if-match", etag.to_owned()))
+            }
+            Self::Version(_) => Err(Error::BadName),
+        }
+    }
+}
+
+/// Signs the headers into the request and lists them for the sender.
+fn signed_headers<'a>(action: &mut impl S3Action<'a>, headers: &'a [(&'static str, String)]) -> Vec<(String, String)> {
+    for (name, value) in headers {
+        action.headers_mut().insert(*name, value.as_str());
+    }
+    headers.iter().map(|(name, value)| ((*name).to_owned(), value.clone())).collect()
+}
+
 /// A signed request: a bearer URL, the method it was signed for and the headers it must be sent with.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct SignedRequest {
-    /// `GET`, `HEAD`, `PUT` or `DELETE`.
+    /// `GET`, `HEAD`, `PUT`, `POST` or `DELETE`.
     pub method: String,
     /// The signed link. Whoever holds it can use it.
     pub url: String,
@@ -152,13 +206,17 @@ impl Signer {
         Ok(Self { bucket, credentials })
     }
 
-    /// The link's final origin and decoded path must be exactly the bucket and `key`.
-    fn checked(&self, method: &str, key: &str, url: Url, headers: Vec<(String, String)>) -> Result<SignedRequest> {
+    /// Check the final origin, path and operation parameters, including duplicate query names.
+    fn checked<'a>(
+        &self, method: &str, key: &str, url: Url, headers: Vec<(String, String)>,
+        query: impl IntoIterator<Item = (&'a str, &'a str)>,
+    ) -> Result<SignedRequest> {
         let base = self.bucket.base_url();
         let path = url.path().strip_prefix(base.path());
         let same = url.origin() == base.origin()
+            && url.username().is_empty() && url.password().is_none() && url.fragment().is_none()
             && path.is_some_and(|path| percent_decode_str(path).eq(key.bytes()));
-        if !same {
+        if !same || !checked_query(&url, query) {
             return Err(Error::BadName);
         }
         Ok(SignedRequest { method: method.to_owned(), url: url.into(), headers })
@@ -176,7 +234,8 @@ impl Signer {
             }
             get.query_mut().insert((*name).to_owned(), (*value).to_owned());
         }
-        self.checked("GET", key, get.sign(ttl), Vec::new())
+        let url = get.sign(ttl);
+        self.checked("GET", key, url, Vec::new(), get.query_mut().iter())
     }
 
     /// Asks whether an object is there.
@@ -184,7 +243,7 @@ impl Signer {
         lifetime(ttl)?;
         path::file(key)?;
         let url = self.bucket.head_object(Some(&self.credentials), key).sign(ttl);
-        self.checked("HEAD", key, url, Vec::new())
+        self.checked("HEAD", key, url, Vec::new(), [])
     }
 
     /// Writes an object, or a folder's marker.
@@ -192,7 +251,20 @@ impl Signer {
         lifetime(ttl)?;
         entry(key)?;
         let url = self.bucket.put_object(Some(&self.credentials), key).sign(ttl);
-        self.checked("PUT", key, url, Vec::new())
+        self.checked("PUT", key, url, Vec::new(), [])
+    }
+
+    /// Writes a file of exactly `size` bytes (at most [`MAX_PART_SIZE`]), only if `expect` still holds.
+    pub fn put_if(&self, key: &str, size: u64, expect: Expect<'_>, ttl: Duration) -> Result<SignedRequest> {
+        lifetime(ttl)?;
+        path::file(key)?;
+        if size > MAX_PART_SIZE {
+            return Err(Error::TooLarge);
+        }
+        let headers = [("content-length", size.to_string()), expect.header()?];
+        let mut put = self.bucket.put_object(Some(&self.credentials), key);
+        let sent = signed_headers(&mut put, &headers);
+        self.checked("PUT", key, put.sign(ttl), sent, [])
     }
 
     /// Copies an object of this bucket to another key, replacing what is there.
@@ -203,7 +275,7 @@ impl Signer {
         let source = format!("/{}/{}", self.bucket.name(), utf8_percent_encode(from, COPY_SOURCE));
         let mut put = self.bucket.put_object(Some(&self.credentials), to);
         put.headers_mut().insert("x-amz-copy-source", source.clone());
-        self.checked("PUT", to, put.sign(ttl), vec![("x-amz-copy-source".to_owned(), source)])
+        self.checked("PUT", to, put.sign(ttl), vec![("x-amz-copy-source".to_owned(), source)], [])
     }
 
     /// Removes an object, or a folder's marker.
@@ -211,7 +283,35 @@ impl Signer {
         lifetime(ttl)?;
         entry(key)?;
         let url = self.bucket.delete_object(Some(&self.credentials), key).sign(ttl);
-        self.checked("DELETE", key, url, Vec::new())
+        self.checked("DELETE", key, url, Vec::new(), [])
+    }
+
+    /// Removes a file only if it still has this entity tag (quotes included). Only storage that honors conditional
+    /// deletes refuses with 412; one that ignores the condition removes the file anyway, so try it first.
+    pub fn delete_if(&self, key: &str, etag: &str, ttl: Duration) -> Result<SignedRequest> {
+        lifetime(ttl)?;
+        path::file(key)?;
+        let headers = [Expect::Version(etag).header()?];
+        let mut delete = self.bucket.delete_object(Some(&self.credentials), key);
+        for (name, value) in &headers {
+            delete.headers_mut().insert(*name, value.as_str());
+        }
+        let sent = headers.iter().map(|(name, value)| ((*name).to_owned(), value.clone())).collect();
+        self.checked("DELETE", key, delete.sign(ttl), sent, [])
+    }
+
+    /// Copies `bytes` (first and last, inclusive) of an object of this bucket into a part of an upload of `key`.
+    /// Finishing that upload with [`Expect::New`] copies a file without ever replacing one.
+    pub fn upload_part_copy(
+        &self, key: &str, upload_id: &str, number: u16, from: &str, bytes: (u64, u64), ttl: Duration,
+    ) -> Result<SignedRequest> {
+        path::file(from)?;
+        if bytes.0 > bytes.1 || bytes.1 - bytes.0 >= MAX_PART_SIZE {
+            return Err(Error::TooLarge);
+        }
+        let source = format!("/{}/{}", self.bucket.name(), utf8_percent_encode(from, COPY_SOURCE));
+        let range = format!("bytes={}-{}", bytes.0, bytes.1);
+        self.part_copy(key, upload_id, number, [("x-amz-copy-source", source), ("x-amz-copy-source-range", range)], ttl)
     }
 
     /// Lists up to 1000 keys under a folder.
@@ -237,12 +337,44 @@ impl Signer {
             action.with_continuation_token(token);
         }
         let url = action.sign(ttl);
-        let signed = url.query_pairs().find(|(name, _)| name == "prefix").map(|(_, value)| value);
-        if signed.as_deref().unwrap_or("") != list.prefix {
-            return Err(Error::BadName);
-        }
-        self.checked("GET", "", url, Vec::new())
+        self.checked("GET", "", url, Vec::new(), action.query_mut().iter())
     }
+}
+
+fn checked_query<'a>(url: &Url, query: impl IntoIterator<Item = (&'a str, &'a str)>) -> bool {
+    let mut expected: BTreeMap<_, _> = query.into_iter().collect();
+    let mut signature_fields = BTreeSet::new();
+    for pair in url.query().unwrap_or_default().split('&') {
+        let Some((name, value)) = pair.split_once('=') else { return false };
+        // The signer percent-encodes reserved characters, including plus and parameter separators.
+        if !name.bytes().chain(value.bytes()).all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~' | b'%')) {
+            return false;
+        }
+        if matches!(name, "X-Amz-Algorithm" | "X-Amz-Credential" | "X-Amz-Date" | "X-Amz-Expires"
+            | "X-Amz-SignedHeaders" | "X-Amz-Signature")
+        {
+            if !signature_fields.insert(name) {
+                return false;
+            }
+            continue;
+        }
+        let Ok(name) = percent_decode_str(name).decode_utf8() else { return false };
+        if !expected.remove(name.as_ref()).is_some_and(|want| percent_decode_str(value).eq(want.bytes())) {
+            return false;
+        }
+    }
+    expected.is_empty() && signature_fields.len() == 6
+}
+
+/// What a deleted file holds on storage that cannot delete only an unchanged file: it is overwritten with this note,
+/// which such storage can do safely, and the note stays. Listings and reads treat it as no file at all.
+pub const DELETED: &[u8] = b"zuujis: this file was deleted. A kept copy can be restored from Recently Deleted.\n";
+/// The entity tag, without quotes, of [`DELETED`] written in one step: its MD5.
+pub const DELETED_ETAG: &str = "3f63223d45d2a7259e1429f13a70ebed";
+
+/// Whether a listed or looked-at object is the note of a deleted file.
+pub fn is_deleted(size: u64, etag: &str) -> bool {
+    size == DELETED.len() as u64 && etag.trim_matches('"') == DELETED_ETAG
 }
 
 /// What a service answered.
@@ -273,8 +405,13 @@ pub struct S3<T> {
 }
 
 fn success(response: Response) -> Result<Response> {
-    match response.status {
-        200..=299 => Ok(response),
+    check_status(response.status)?;
+    Ok(response)
+}
+
+fn check_status(status: u16) -> Result<()> {
+    match status {
+        200..=299 => Ok(()),
         404 => Err(Error::NotFound),
         status => Err(Error::Service(status)),
     }
@@ -330,6 +467,9 @@ impl<T: Transport> Files for S3<T> {
             for found in page.contents {
                 // The folder's own marker, and anything deeper, is not an entry.
                 let Some(name) = name(&prefix, &found.key) else { continue };
+                if is_deleted(found.size, &found.etag) {
+                    continue;
+                }
                 let modified = seconds(&found.last_modified);
                 entries.push(Entry { name: name.to_owned(), folder: false, size: found.size, modified });
             }
@@ -347,6 +487,9 @@ impl<T: Transport> Files for S3<T> {
     async fn read(&self, path: &str, limit: u64) -> Result<Vec<u8>> {
         let request = self.signer.get(&self.key(path)?, STEP, &[])?;
         let response = success(self.transport.send(&request, &[], limit).await?)?;
+        if response.body == DELETED {
+            return Err(Error::NotFound);
+        }
         Ok(response.body)
     }
 

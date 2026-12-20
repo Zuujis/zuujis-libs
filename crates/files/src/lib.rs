@@ -47,6 +47,8 @@ pub enum Error {
     NotFound,
     /// A file is already there.
     Exists,
+    /// The file is no longer the version that was named.
+    Changed,
     /// The file or listing is over its limit.
     TooLarge,
     /// The storage settings are not valid; the text says which one.
@@ -67,6 +69,7 @@ impl fmt::Display for Error {
             Self::BadName => f.write_str("That name is not allowed."),
             Self::NotFound => f.write_str("That file was not found."),
             Self::Exists => f.write_str("A file with that name is already there."),
+            Self::Changed => f.write_str("That file changed since it was read."),
             Self::TooLarge => f.write_str("That is too large."),
             Self::Settings(what) => write!(f, "Check the storage settings: {what}."),
             Self::Service(status) => write!(f, "The storage service refused the request ({status})."),

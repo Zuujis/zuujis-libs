@@ -4,7 +4,7 @@
 use js_sys::{Function, Promise, Reflect, Uint8Array};
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
-use web_sys::{Request, RequestCache, RequestCredentials, RequestInit, RequestRedirect};
+use web_sys::{ReadableStreamDefaultReader, Request, RequestCache, RequestCredentials, RequestInit, RequestRedirect};
 
 use crate::{
     Error, Result,
@@ -19,6 +19,29 @@ fn network<E>(_: E) -> Error {
     Error::Network
 }
 
+async fn read_body(answer: &web_sys::Response, limit: u64) -> Result<Vec<u8>> {
+    let Some(stream) = answer.body() else { return Ok(Vec::new()) };
+    let reader = stream.get_reader().dyn_into::<ReadableStreamDefaultReader>().map_err(network)?;
+    let mut body = Vec::new();
+    loop {
+        let chunk = JsFuture::from(reader.read()).await.map_err(network)?;
+        let done = Reflect::get(&chunk, &JsValue::from_str("done")).map_err(network)?;
+        if done.as_bool().ok_or(Error::Network)? {
+            return Ok(body);
+        }
+        let value = Reflect::get(&chunk, &JsValue::from_str("value")).map_err(network)?;
+        let bytes = value.dyn_into::<Uint8Array>().map_err(network)?;
+        let count = bytes.length() as usize;
+        let start = body.len();
+        if (start as u64 + count as u64) > limit || body.try_reserve(count).is_err() {
+            let _ = JsFuture::from(reader.cancel()).await;
+            return Err(Error::TooLarge);
+        }
+        body.resize(start + count, 0);
+        bytes.copy_to(&mut body[start..]);
+    }
+}
+
 impl Transport for Http {
     async fn send(&self, request: &SignedRequest, body: &[u8], limit: u64) -> Result<Response> {
         if !request.url.starts_with("https://") {
@@ -29,7 +52,7 @@ impl Transport for Http {
         init.set_redirect(RequestRedirect::Error);
         init.set_credentials(RequestCredentials::Omit);
         init.set_cache(RequestCache::NoStore);
-        if request.method == "PUT" {
+        if request.method == "PUT" || (request.method == "POST" && !body.is_empty()) {
             init.set_body(&Uint8Array::from(body));
         }
         let outgoing = Request::new_with_str_and_init(&request.url, &init).map_err(network)?;
@@ -49,11 +72,7 @@ impl Transport for Http {
         if length.and_then(|length| length.parse::<u64>().ok()).is_some_and(|length| length > limit) {
             return Err(Error::TooLarge);
         }
-        let buffer = JsFuture::from(answer.array_buffer().map_err(network)?).await.map_err(network)?;
-        let bytes = Uint8Array::new(&buffer);
-        if u64::from(bytes.length()) > limit {
-            return Err(Error::TooLarge);
-        }
-        Ok(Response { status, body: bytes.to_vec() })
+        let body = read_body(&answer, limit).await?;
+        Ok(Response { status, body })
     }
 }

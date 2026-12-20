@@ -16,7 +16,7 @@ default = ["local", "s3", "http", "opfs"]
 # A folder on the device (native only).
 local = ["dep:cap-std"]
 # S3-compatible storage (AWS, R2, B2, MinIO): request signing, short-lived links and the file backend.
-s3 = ["dep:rusty-s3", "dep:url", "dep:jiff", "dep:serde"]
+s3 = ["dep:rusty-s3", "dep:url", "dep:jiff", "dep:serde", "dep:roxmltree"]
 # Sending the signed requests: ureq with rustls on the device, the browser's fetch on the web.
 http = ["s3", "dep:ureq", "dep:web-sys", "dep:js-sys", "dep:wasm-bindgen", "dep:wasm-bindgen-futures"]
 # The browser's private storage (WebAssembly only).
@@ -25,6 +25,7 @@ opfs = ["dep:web-sys", "dep:js-sys", "dep:wasm-bindgen", "dep:wasm-bindgen-futur
 [dependencies]
 percent-encoding = "2"
 url = { version = "2", optional = true }
+roxmltree = { version = "0.21", optional = true }
 
 [dependencies.jiff]
 version = "0.2"
@@ -64,6 +65,8 @@ features = [
     "FileSystemGetFileOptions",
     "FileSystemWritableFileStream",
     "Headers",
+    "ReadableStream",
+    "ReadableStreamDefaultReader",
     "Request",
     "RequestCache",
     "RequestCredentials",

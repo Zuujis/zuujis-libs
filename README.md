@@ -7,7 +7,7 @@ Shared Rust crates for Zuujis apps: the libraries our sites and desktop apps hav
 | `zuujis-sound` | Synthesized and recorded instruments | 37 instruments and 3 drum kits |
 | `zuujis-score` | Sheet music: read, draw, play and write scores | MusicXML, `.mxl` and MIDI; on `main`, not yet tagged |
 | `zuujis-files` | One way to reach files: a folder on the device, S3-compatible storage, browser storage | On `main`, not yet tagged |
-| `zuujis-api` | The Zuujis API: shared types and a client for apps | Planned |
+| `zuujis-api` | The Zuujis API: shared types and a client for apps | Draft v1 contract and offline client tests |
 | `zuujis-media` | Audio tags and an equalizer model | Planned |
 | `zuujis-look` | The Zuujis look for egui and the web | Planned |
 
@@ -22,6 +22,17 @@ zuujis-sound = { git = "https://gitea.zuujis.com/zuujis-open/zuujis-libs", tag =
 Work newer than the last tag is used by commit (`rev = "…"` in place of `tag`).
 
 All crates share one version and move together. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
+## API client
+
+`zuujis-api` defaults to the Serde wire types. Enable `signin` for PKCE, state and loopback callbacks, or
+`client` to supply a transport. The `native` and `wasm` features include the client and their platform transport.
+`Client::token` returns `PendingTokens`. Its `save` callback must persist the refresh token before the caller
+receives the access token. Device polling and retries are caller-driven.
+
+The native feature caps the application's `log` facade at info because ureq wire diagnostics can expose signed
+addresses. Browser fetch requests the documented User-Agent, subject to browser control of that header.
+The [draft API contract](docs/api/README.md) describes the endpoints.
 
 ## Recordings
 

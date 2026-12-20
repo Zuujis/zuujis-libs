@@ -37,7 +37,7 @@ impl Transport for Http {
             builder = builder.header(name, value);
         }
         // The errors are dropped: they can quote the signed link.
-        let sent = if request.method == "PUT" {
+        let sent = if matches!(request.method.as_str(), "PUT" | "POST") {
             self.agent.run(builder.body(body).map_err(|_| Error::Network)?)
         } else {
             self.agent.run(builder.body(()).map_err(|_| Error::Network)?)
