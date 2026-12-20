@@ -7,7 +7,7 @@ version = "0.2.0"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT"
-repository = "https://gitea.zuujis.com/zuujis-open/zuujis-libs"
+repository = "https://github.com/Zuujis/zuujis-libs"
 publish = false
 
 [workspace.lints.rust]

@@ -16,7 +16,7 @@ Shared Rust crates for Zuujis apps: the libraries our sites and desktop apps hav
 There is no crates.io release yet. Depend on a release tag:
 
 ```toml
-zuujis-sound = { git = "https://gitea.zuujis.com/zuujis-open/zuujis-libs", tag = "v0.2.0" }
+zuujis-sound = { git = "https://github.com/Zuujis/zuujis-libs", tag = "v0.2.0" }
 ```
 
 Work newer than the last tag is used by commit (`rev = "…"` in place of `tag`).
